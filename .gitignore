@@ -1,0 +1,35 @@
+# Build outputs & caches
+bin/
+obj/
+dist/
+Release/
+Data/
+.dotnet_home/
+.vs/
+.vscode/
+
+# User & IDE files
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Runtime secrets, logs & local config
+*.log
+settings.json
+
+# Compiled binaries, packages & signing material
+*.exe
+*.dll
+*.pdb
+*.zip
+*.pfx
+*.snk
+*.p12
+
+# Environment & OS files
+.env
+.env.*
+Thumbs.db
+Desktop.ini
+.DS_Store
