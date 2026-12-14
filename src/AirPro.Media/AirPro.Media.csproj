@@ -9,7 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\AirPro.Core\AirPro.Core.csproj" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
-    <PackageReference Include="Vortice.DXGI" Version="3.6.2" />
+    <PackageReference Include="Vortice.DXGI" Version="3.9.0" />
     <PackageReference Include="Vortice.MediaFoundation" Version="3.6.2" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
   </ItemGroup>
