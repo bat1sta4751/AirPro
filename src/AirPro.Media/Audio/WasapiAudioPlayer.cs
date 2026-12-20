@@ -16,7 +16,8 @@ public sealed class WasapiAudioPlayer : IDisposable
     private const int SourceSampleRate = 44100;
 
     private readonly object _lock = new();
-    private WasapiOut? _wasapiOut;
+    private MMDevice? _device;
+    private WasapiPlayer? _wasapiPlayer;
     private BufferedWaveProvider? _buffer;
     private int _outputSampleRate = 48000;
     private int _outputChannels = 2;
@@ -56,24 +57,30 @@ public sealed class WasapiAudioPlayer : IDisposable
             try
             {
                 using var enumerator = new MMDeviceEnumerator();
-                var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-                var mix = device.AudioClient.MixFormat;
+                _device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                _wasapiPlayer = new WasapiPlayerBuilder()
+                    .WithDevice(_device)
+                    .WithSharedMode()
+                    .WithEventSync()
+                    .WithLatency(_latencyMs)
+                    .Build();
+
+                var mix = _wasapiPlayer.OutputWaveFormat;
                 _outputSampleRate = mix.SampleRate > 0 ? mix.SampleRate : 48000;
                 _outputChannels = Math.Max(2, mix.Channels);
 
                 var outFormat = WaveFormat.CreateIeeeFloatWaveFormat(_outputSampleRate, _outputChannels);
-                _buffer = new BufferedWaveProvider(outFormat)
+                var bufferDuration = TimeSpan.FromMilliseconds(Math.Max(300, _latencyMs * 5));
+                _buffer = new BufferedWaveProvider(outFormat, bufferDuration)
                 {
-                    BufferDuration = TimeSpan.FromMilliseconds(Math.Max(300, _latencyMs * 5)),
                     DiscardOnBufferOverflow = true,
                     ReadFully = true
                 };
 
-                _wasapiOut = new WasapiOut(device, AudioClientShareMode.Shared, useEventSync: true, latency: _latencyMs);
-                _wasapiOut.Init(_buffer);
-                _wasapiOut.Play();
+                _wasapiPlayer.Init(_buffer);
+                _wasapiPlayer.Play();
                 _started = true;
-                AirProLogger.Info("WASAPI", $"Audio output started on '{device.FriendlyName}' ({_outputSampleRate}Hz {_outputChannels}ch float, {_latencyMs}ms latency).");
+                AirProLogger.Info("WASAPI", $"Audio output started on '{_device.FriendlyName}' ({_outputSampleRate}Hz {_outputChannels}ch float, {_latencyMs}ms latency).");
             }
             catch (Exception ex)
             {
@@ -172,9 +179,11 @@ public sealed class WasapiAudioPlayer : IDisposable
     private void StopInternal()
     {
         _started = false;
-        try { _wasapiOut?.Stop(); } catch { }
-        try { _wasapiOut?.Dispose(); } catch { }
-        _wasapiOut = null;
+        try { _wasapiPlayer?.Stop(); } catch { }
+        try { _wasapiPlayer?.Dispose(); } catch { }
+        _wasapiPlayer = null;
+        try { _device?.Dispose(); } catch { }
+        _device = null;
         _buffer = null;
     }
 
