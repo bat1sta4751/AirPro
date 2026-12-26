@@ -291,7 +291,12 @@ await RunTest("End-to-end RTSP + Mirror Connect + Portrait->Landscape + Disconne
         var (sQual, bQual) = await SendRtsp("GET", "/info", 1, "application/x-apple-binary-plist", qualReq);
         Assert(sQual == 200 && BinaryPlist.IsBinaryPlist(bQual), "GET /info qualifier failed");
         var qualDict = (Dictionary<string, object?>)BinaryPlist.Parse(bQual)!;
-        Assert(BinaryPlist.GetBytes(qualDict, "txtAirPlay") is { Length: > 20 }, "txtAirPlay bytes missing");
+        byte[]? txtAirPlayBytes = BinaryPlist.GetBytes(qualDict, "txtAirPlay");
+        Assert(txtAirPlayBytes is { Length: > 20 }, "txtAirPlay bytes missing");
+        string txtAirPlayText = Encoding.UTF8.GetString(txtAirPlayBytes!);
+        Assert(txtAirPlayText.Contains("flags=0x4"), $"Expected flags=0x4 in txtAirPlay, got: {txtAirPlayText}");
+        Assert(txtAirPlayText.Contains("pw=false"), $"Expected pw=false in txtAirPlay, got: {txtAirPlayText}");
+        Assert(!txtAirPlayText.Contains("flags=0x84"), $"Unexpected flags=0x84 (PasswordRequired) in txtAirPlay: {txtAirPlayText}");
 
         // 1b. Full GET /info
         var (sInfo, bInfo) = await SendRtsp("GET", "/info", 2);
