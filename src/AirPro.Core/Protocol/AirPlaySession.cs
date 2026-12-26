@@ -390,7 +390,7 @@ public sealed class AirPlaySession : IDisposable
     {
         bool enableHevc = _settings.VideoCodec == VideoCodecPreference.HevcH265;
         string featuresStr = enableHevc ? "0x5A7FFEE6,0x400" : "0x5A7FFEE6,0x0";
-        string flagsStr = _settings.PinMode != PinAccessMode.None ? "0x4c" : "0x84";
+        string flagsStr = _settings.PinMode != PinAccessMode.None ? "0x4c" : "0x4";
         string raopFlagsStr = _settings.PinMode != PinAccessMode.None ? "0x4c" : "0x4";
 
         // Initial GET /info qualifier query (e.g., {"qualifier": ["txtAirPlay"]})
@@ -414,7 +414,7 @@ public sealed class AirPlaySession : IDisposable
                     }
                     else if (qs == "txtRAOP")
                     {
-                        var entries = MdnsAdvertiser.BuildRaopTxtEntries(_pairing.PublicKeyHex, featuresStr, raopFlagsStr);
+                        var entries = MdnsAdvertiser.BuildRaopTxtEntries(_pairing.PublicKeyHex, featuresStr, raopFlagsStr, _settings.PinMode != PinAccessMode.None);
                         qualResp["txtRAOP"] = MdnsAdvertiser.EncodeTxtRecords(entries);
                     }
                 }
