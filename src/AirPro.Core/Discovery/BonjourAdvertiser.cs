@@ -52,11 +52,11 @@ public sealed class BonjourAdvertiser : IDisposable
             string macNoColons = settings.MacAddress.Replace(":", "").Replace("-", "").ToUpperInvariant();
             bool enableHevc = settings.VideoCodec == VideoCodecPreference.HevcH265;
             string features = enableHevc ? "0x5A7FFEE6,0x400" : "0x5A7FFEE6,0x0";
-            string flags = settings.PinMode != PinAccessMode.None ? "0x4c" : "0x84";
+            string flags = settings.PinMode != PinAccessMode.None ? "0x4c" : "0x4";
             string raopFlags = settings.PinMode != PinAccessMode.None ? "0x4c" : "0x4";
 
             byte[] airplayTxt = MdnsAdvertiser.EncodeTxtRecords(MdnsAdvertiser.BuildAirPlayTxtEntries(settings, ed25519PublicKeyHex, features, flags));
-            byte[] raopTxt = MdnsAdvertiser.EncodeTxtRecords(MdnsAdvertiser.BuildRaopTxtEntries(ed25519PublicKeyHex, features, raopFlags));
+            byte[] raopTxt = MdnsAdvertiser.EncodeTxtRecords(MdnsAdvertiser.BuildRaopTxtEntries(ed25519PublicKeyHex, features, raopFlags, settings.PinMode != PinAccessMode.None));
 
             ushort netPort = BinaryPrimitives.ReverseEndianness((ushort)rtspPort);
             uint ifaceIndex = GetPrimaryLanInterfaceIndex();

@@ -54,11 +54,11 @@ public sealed class MdnsAdvertiser : IDisposable
         // With HEVC H.265 (bit 42 ScreenMultiCodec): 0x5A7FFEE6,0x400
         bool enableHevc = settings.VideoCodec == VideoCodecPreference.HevcH265;
         string features = enableHevc ? "0x5A7FFEE6,0x400" : "0x5A7FFEE6,0x0";
-        string flags = settings.PinMode != PinAccessMode.None ? "0x4c" : "0x84";
+        string flags = settings.PinMode != PinAccessMode.None ? "0x4c" : "0x4";
         string raopFlags = settings.PinMode != PinAccessMode.None ? "0x4c" : "0x4";
 
         _airplayTxt = BuildAirPlayTxtEntries(settings, ed25519PublicKeyHex, features, flags);
-        _raopTxt = BuildRaopTxtEntries(ed25519PublicKeyHex, features, raopFlags);
+        _raopTxt = BuildRaopTxtEntries(ed25519PublicKeyHex, features, raopFlags, settings.PinMode != PinAccessMode.None);
 
         DiscoverLocalInterfaces();
         _cts = new CancellationTokenSource();
@@ -453,11 +453,12 @@ public sealed class MdnsAdvertiser : IDisposable
         "model=AppleTV3,2",
         $"pi={settings.DeviceUuid}",
         $"pk={ed25519PublicKeyHex}",
+        $"pw={(settings.PinMode != PinAccessMode.None ? "true" : "false")}",
         "srcvers=220.68",
         "vv=2"
     };
 
-    public static string[] BuildRaopTxtEntries(string ed25519PublicKeyHex, string features, string raopFlags) => new[]
+    public static string[] BuildRaopTxtEntries(string ed25519PublicKeyHex, string features, string raopFlags, bool passwordRequired = false) => new[]
     {
         "ch=2",
         "cn=0,1,2,3",
@@ -467,6 +468,7 @@ public sealed class MdnsAdvertiser : IDisposable
         "md=0,1,2",
         "am=AppleTV3,2",
         $"pk={ed25519PublicKeyHex}",
+        $"pw={(passwordRequired ? "true" : "false")}",
         $"sf={raopFlags}",
         "sr=44100",
         "ss=16",
