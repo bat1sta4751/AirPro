@@ -286,8 +286,8 @@ await RunTest("End-to-end RTSP + Mirror Connect + Portrait->Landscape + Disconne
             return (status, respBody);
         }
 
-        // 1a. Initial GET /info qualifier=txtAirPlay
-        byte[] qualReq = BinaryPlist.Serialize(new Dictionary<string, object?> { ["qualifier"] = new List<object?> { "txtAirPlay" } });
+        // 1a. Initial GET /info qualifier=txtAirPlay, txtRAOP
+        byte[] qualReq = BinaryPlist.Serialize(new Dictionary<string, object?> { ["qualifier"] = new List<object?> { "txtAirPlay", "txtRAOP" } });
         var (sQual, bQual) = await SendRtsp("GET", "/info", 1, "application/x-apple-binary-plist", qualReq);
         Assert(sQual == 200 && BinaryPlist.IsBinaryPlist(bQual), "GET /info qualifier failed");
         var qualDict = (Dictionary<string, object?>)BinaryPlist.Parse(bQual)!;
@@ -298,12 +298,20 @@ await RunTest("End-to-end RTSP + Mirror Connect + Portrait->Landscape + Disconne
         Assert(txtAirPlayText.Contains("pw=false"), $"Expected pw=false in txtAirPlay, got: {txtAirPlayText}");
         Assert(!txtAirPlayText.Contains("flags=0x84"), $"Unexpected flags=0x84 (PasswordRequired) in txtAirPlay: {txtAirPlayText}");
 
+        byte[]? txtRaopBytes = BinaryPlist.GetBytes(qualDict, "txtRAOP");
+        Assert(txtRaopBytes is { Length: > 20 }, "txtRAOP bytes missing");
+        string txtRaopText = Encoding.UTF8.GetString(txtRaopBytes!);
+        Assert(txtRaopText.Contains("sf=0x4"), $"Expected sf=0x4 in txtRAOP, got: {txtRaopText}");
+        Assert(txtRaopText.Contains("pw=false"), $"Expected pw=false in txtRAOP, got: {txtRaopText}");
+        Assert(!txtRaopText.Contains("sf=0x84"), $"Unexpected sf=0x84 (PasswordRequired) in txtRAOP: {txtRaopText}");
+
         // 1b. Full GET /info
         var (sInfo, bInfo) = await SendRtsp("GET", "/info", 2);
         Assert(sInfo == 200 && BinaryPlist.IsBinaryPlist(bInfo), "GET /info failed");
         var infoDict = (Dictionary<string, object?>)BinaryPlist.Parse(bInfo)!;
         Assert(BinaryPlist.GetString(infoDict, "name") == "AirPro-Integration", "Info name mismatch");
         Assert(BinaryPlist.GetString(infoDict, "deviceID") != null, "Info deviceID missing");
+        Assert(BinaryPlist.GetInt64(infoDict, "statusFlags") == 0x4, $"Expected statusFlags=0x4, got: {BinaryPlist.GetInt64(infoDict, "statusFlags")}");
         var disp = (Dictionary<string, object?>)((List<object?>)infoDict["displays"]!)[0]!;
         Assert(BinaryPlist.GetInt64(disp, "widthPixels") == 2560 && BinaryPlist.GetInt64(disp, "maxFPS") == 60, "Info display mismatch");
 
@@ -556,6 +564,85 @@ await RunTest("Security: MirrorStreamReceiver rejects integer-overflow NALU leng
     bool ok = MirrorStreamReceiver.ConvertLengthPrefixedToAnnexB(packet, VideoCodecType.H264, out _);
     Assert(!ok, "Integer-overflow NALU length should be rejected cleanly");
     return Task.CompletedTask;
+});
+
+await RunTest("Protocol: PinMode != None advertises flags=0x4c, pw=true, and statusFlags=0x4c", async () =>
+{
+    var pinSettings = new AirProSettings
+    {
+        DeviceName = "AirPro-PinTest",
+        RtspPort = 17224,
+        MirrorVideoPort = 17324,
+        EventPort = 17225,
+        TimingPort = 17226,
+        AudioDataPort = 17227,
+        AudioControlPort = 17228,
+        PinMode = PinAccessMode.FixedPin,
+        MdnsEngine = MdnsEnginePreference.BuiltInMulticast,
+        EnableAudio = false
+    };
+
+    using var server = new AirPlayServer(pinSettings);
+    await server.StartAsync(pinSettings);
+    using var client = new TcpClient();
+    await client.ConnectAsync("127.0.0.1", server.ActiveRtspPort);
+    var stream = client.GetStream();
+
+    async Task<(int Status, byte[] Body)> SendRtsp(string method, string uri, int cseq, string? contentType = null, byte[]? body = null)
+    {
+        var sb = new StringBuilder();
+        sb.Append($"{method} {uri} RTSP/1.0\r\nCSeq: {cseq}\r\n");
+        if (contentType != null) sb.Append($"Content-Type: {contentType}\r\n");
+        sb.Append($"Content-Length: {body?.Length ?? 0}\r\n\r\n");
+        byte[] hdr = Encoding.ASCII.GetBytes(sb.ToString());
+        await stream.WriteAsync(hdr);
+        if (body is { Length: > 0 }) await stream.WriteAsync(body);
+        await stream.FlushAsync();
+
+        using var ms = new MemoryStream();
+        byte[] one = new byte[1];
+        int match = 0;
+        byte[] term = Encoding.ASCII.GetBytes("\r\n\r\n");
+        while (match < 4)
+        {
+            int r = await stream.ReadAsync(one);
+            if (r == 0) throw new EndOfStreamException();
+            ms.WriteByte(one[0]);
+            match = one[0] == term[match] ? match + 1 : (one[0] == term[0] ? 1 : 0);
+        }
+        string respText = Encoding.ASCII.GetString(ms.ToArray());
+        string[] lines = respText.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        int status = int.Parse(lines[0].Split(' ')[1]);
+        int cl = 0;
+        foreach (var l in lines.Skip(1))
+        {
+            if (l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                cl = int.Parse(l.Split(':')[1].Trim());
+        }
+        byte[] respBody = new byte[cl];
+        if (cl > 0) await RtspCodec.ReadExactAsync(stream, respBody, CancellationToken.None);
+        return (status, respBody);
+    }
+
+    byte[] qualReq = BinaryPlist.Serialize(new Dictionary<string, object?> { ["qualifier"] = new List<object?> { "txtAirPlay", "txtRAOP" } });
+    var (sQual, bQual) = await SendRtsp("GET", "/info", 1, "application/x-apple-binary-plist", qualReq);
+    Assert(sQual == 200 && BinaryPlist.IsBinaryPlist(bQual), "PIN GET /info qualifier failed");
+    var qualDict = (Dictionary<string, object?>)BinaryPlist.Parse(bQual)!;
+
+    string txtAirPlay = Encoding.UTF8.GetString(BinaryPlist.GetBytes(qualDict, "txtAirPlay")!);
+    Assert(txtAirPlay.Contains("flags=0x4c"), $"Expected flags=0x4c in txtAirPlay, got: {txtAirPlay}");
+    Assert(txtAirPlay.Contains("pw=true"), $"Expected pw=true in txtAirPlay, got: {txtAirPlay}");
+
+    string txtRaop = Encoding.UTF8.GetString(BinaryPlist.GetBytes(qualDict, "txtRAOP")!);
+    Assert(txtRaop.Contains("sf=0x4c"), $"Expected sf=0x4c in txtRAOP, got: {txtRaop}");
+    Assert(txtRaop.Contains("pw=true"), $"Expected pw=true in txtRAOP, got: {txtRaop}");
+
+    var (sInfo, bInfo) = await SendRtsp("GET", "/info", 2);
+    Assert(sInfo == 200 && BinaryPlist.IsBinaryPlist(bInfo), "PIN GET /info failed");
+    var infoDict = (Dictionary<string, object?>)BinaryPlist.Parse(bInfo)!;
+    Assert(BinaryPlist.GetInt64(infoDict, "statusFlags") == 0x4C, $"Expected statusFlags=0x4c (76), got: {BinaryPlist.GetInt64(infoDict, "statusFlags")}");
+
+    await server.StopAsync();
 });
 
 Console.WriteLine($"\n=== AirPro Test Summary: {passed} passed, {failed} failed ===");
