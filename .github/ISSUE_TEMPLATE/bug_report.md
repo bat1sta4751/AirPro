@@ -13,7 +13,7 @@ A clear and concise description of what happened.
 - Windows version (e.g., Windows 11 24H2):
 - .NET 10 Desktop Runtime version:
 - iPhone / iPad model & iOS version:
-- AirPro version (e.g., v1.0.0 Installer or Portable):
+- AirPro version (e.g., v1.0.1 Installer or Portable):
 
 **Steps to reproduce**
 1. Launch AirPro

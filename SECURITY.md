@@ -43,6 +43,6 @@ AirPro is designed strictly for **trusted local Wi-Fi / LAN networks** (such as 
 Always verify downloaded binaries from [GitHub Releases](https://github.com/bat1sta4751/AirPro/releases) against the published `SHA256SUMS.txt` file:
 
 ```powershell
-Get-FileHash .\AirPro-Setup-1.0.0.exe -Algorithm SHA256
-Get-FileHash .\AirPro-1.0.0-win-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\AirPro-Setup-1.0.1.exe -Algorithm SHA256
+Get-FileHash .\AirPro-1.0.1-win-x64-portable.zip -Algorithm SHA256
 ```

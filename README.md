@@ -18,13 +18,13 @@
 
 Download the latest release from [**GitHub Releases**](https://github.com/bat1sta4751/AirPro/releases):
 
-- **Installer (`AirPro-Setup-1.0.0.exe`)**: Standard Windows setup wizard with Start Menu/Desktop shortcuts, optional autostart, Private/Domain Windows Firewall rules, and clean uninstaller.
-- **Portable (`AirPro-1.0.0-win-x64-portable.zip`)**: Extract and run `AirPro.exe` with no installation. Because `portable.txt` is present beside `AirPro.exe`, all settings and logs are stored locally inside `Data\`.
+- **Installer (`AirPro-Setup-1.0.1.exe`)**: Standard Windows setup wizard with Start Menu/Desktop shortcuts, optional autostart, Private/Domain Windows Firewall rules, and clean uninstaller.
+- **Portable (`AirPro-1.0.1-win-x64-portable.zip`)**: Extract and run `AirPro.exe` with no installation. Because `portable.txt` is present beside `AirPro.exe`, all settings and logs are stored locally inside `Data\`.
 
 Verify your download against `SHA256SUMS.txt`:
 ```powershell
-Get-FileHash .\AirPro-Setup-1.0.0.exe -Algorithm SHA256
-Get-FileHash .\AirPro-1.0.0-win-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\AirPro-Setup-1.0.1.exe -Algorithm SHA256
+Get-FileHash .\AirPro-1.0.1-win-x64-portable.zip -Algorithm SHA256
 ```
 
 ### Prerequisites

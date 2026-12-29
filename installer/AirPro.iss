@@ -2,7 +2,7 @@
 ; Compiles a signed-ready, LZMA2-compressed native Windows setup wizard for AirPro.
 
 #define MyAppName "AirPro"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "AirPro"
 #define MyAppExeName "AirPro.exe"
 #define MyAppDescription "High-Performance AirPlay Mirroring & Audio Receiver for Windows"
