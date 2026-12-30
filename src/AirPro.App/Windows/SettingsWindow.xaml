@@ -57,7 +57,7 @@
                             <TextBlock Text="Restart Server" FontSize="12.5" />
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="AirPro 1.0  ·  D3D11" FontSize="10.5" Foreground="#6E665C" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="SidebarVersionText" Text="AirPro  ·  D3D11" FontSize="10.5" Foreground="#6E665C" HorizontalAlignment="Center" />
                 </StackPanel>
 
                 <!-- Minimal Vector Navigation -->
@@ -375,8 +375,32 @@
 
                         <Border Style="{StaticResource SettingsCard}">
                             <StackPanel>
-                                <TextBlock Text="Audio Decoder" FontWeight="Medium" FontSize="13" Margin="0,0,0,4" />
-                                <TextBlock x:Name="FfmpegStatusText" Text="Checking decoder..." Foreground="{StaticResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Text="Audio Codecs &amp; Dependencies" FontWeight="Medium" FontSize="13" Margin="0,0,0,10" />
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                                    <Ellipse x:Name="FfmpegStatusDot" Width="8" Height="8" Fill="{StaticResource WarningBrush}" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="FfmpegStatusTitle" Text="Checking FFmpeg codecs..." FontWeight="SemiBold" FontSize="12.5" />
+                                </StackPanel>
+                                <TextBlock x:Name="FfmpegStatusText" Text="Checking decoder..." Foreground="{StaticResource TextMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="16,0,0,0" />
+                                <TextBlock x:Name="BonjourStatusText" Text="Bonjour (dnssd.dll): checking..." Foreground="#6E665C" FontSize="11" TextWrapping="Wrap" Margin="16,6,0,0" />
+
+                                <StackPanel x:Name="CodecProgressPanel" Visibility="Collapsed" Margin="0,12,0,0">
+                                    <ProgressBar x:Name="CodecProgressBar"
+                                                 Height="6"
+                                                 Minimum="0"
+                                                 Maximum="100"
+                                                 Value="0"
+                                                 Background="#302C27"
+                                                 Foreground="{StaticResource AccentBrush}"
+                                                 BorderThickness="0" />
+                                    <TextBlock x:Name="CodecProgressText" Text="Preparing..." Foreground="{StaticResource TextSecondary}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                    <Button x:Name="InstallCodecsBtn" Style="{StaticResource PrimaryButton}" Content="Install Codecs" Click="InstallCodecsBtn_Click" Margin="0,0,8,0" />
+                                    <Button x:Name="RepairCodecsBtn" Style="{StaticResource SecondaryButton}" Content="Repair" Click="RepairCodecsBtn_Click" Margin="0,0,8,0" />
+                                    <Button x:Name="UninstallCodecsBtn" Style="{StaticResource DangerButton}" Content="Uninstall" Click="UninstallCodecsBtn_Click" IsEnabled="False" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -442,11 +466,22 @@
                                 <Border Style="{StaticResource RowDivider}" />
 
                                 <Grid>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Windows Firewall" FontSize="13" FontWeight="Medium" />
-                                        <TextBlock Text="Allow AirPro inbound TCP/UDP and mDNS discovery on local Wi-Fi." Foreground="{StaticResource TextMuted}" FontSize="11.5" Margin="0,2,0,0" />
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="Windows Firewall" FontSize="13" FontWeight="Medium" Margin="0,0,10,0" />
+                                            <Ellipse x:Name="FirewallStatusDot" Width="7" Height="7" Fill="{StaticResource TextMuted}" Margin="0,0,6,0" />
+                                            <TextBlock x:Name="FirewallStatusText" Text="Checking..." FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}" />
+                                        </StackPanel>
+                                        <TextBlock Text="Allow AirPro inbound TCP/UDP and mDNS discovery on local Wi-Fi (Private/Domain)." Foreground="{StaticResource TextMuted}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap" />
                                     </StackPanel>
-                                    <Button Style="{StaticResource SecondaryButton}" Content="Allow in Firewall" HorizontalAlignment="Right" Click="FirewallBtn_Click" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="FirewallInstallBtn" Style="{StaticResource SecondaryButton}" Content="Install / Repair Rules" Click="FirewallBtn_Click" Margin="0,0,8,0" />
+                                        <Button x:Name="FirewallRemoveBtn" Style="{StaticResource DangerButton}" Content="Remove" Click="FirewallRemoveBtn_Click" />
+                                    </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>

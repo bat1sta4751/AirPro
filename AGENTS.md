@@ -18,3 +18,4 @@ dotnet list AirPro.sln package --vulnerable --include-transitive
 - Preserve **GPL-3.0** license consistency.
 - Follow `SECURITY.md` notes on local key/log privacy and Windows Firewall profile scoping (Private & Domain).
 - Never commit build outputs (`bin/`, `obj/`, `dist/`), secrets, or hardcoded local machine paths.
+- **Local Handoff (Private / Never Commit):** If a local `HANDOFF.md` exists in the repo root (git-excluded via `.git/info/exclude`), keep it updated after major code changes, PR merges, or releases — and **never** stage or commit `HANDOFF.md` to this public repository.

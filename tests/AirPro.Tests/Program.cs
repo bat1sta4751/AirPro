@@ -645,5 +645,57 @@ await RunTest("Protocol: PinMode != None advertises flags=0x4c, pw=true, and sta
     await server.StopAsync();
 });
 
+await RunTest("FfmpegCodecManager: ParseExpectedSha256 handles valid, case, missing, malformed", () =>
+{
+    string expectedLower = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    string expectedUpper = expectedLower.ToUpperInvariant();
+    string checksums = $"""
+        {expectedUpper}  {FfmpegCodecManager.ArchiveFileName}
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other.zip
+        not-a-valid-hash  broken.zip
+        12345  short.zip
+        """;
+
+    Assert(FfmpegCodecManager.ParseExpectedSha256(checksums, FfmpegCodecManager.ArchiveFileName) == expectedLower,
+        "Expected uppercase hash to be parsed and lowercased");
+    Assert(FfmpegCodecManager.ParseExpectedSha256(checksums, "other.zip") == new string('a', 64),
+        "Expected lowercase hash to be parsed");
+    Assert(FfmpegCodecManager.ParseExpectedSha256(checksums, "missing.zip") == null,
+        "Expected missing file to return null");
+    Assert(FfmpegCodecManager.ParseExpectedSha256(checksums, "broken.zip") == null,
+        "Expected malformed hash line to return null");
+    Assert(FfmpegCodecManager.ParseExpectedSha256(checksums, "short.zip") == null,
+        "Expected short hash line to return null");
+    return Task.CompletedTask;
+});
+
+await RunTest("FfmpegCodecManager: IsAllowedRuntimeDll enforces strict allowlist", () =>
+{
+    Assert(FfmpegCodecManager.IsAllowedRuntimeDll("avcodec-62.dll"), "avcodec-62.dll should be allowed");
+    Assert(FfmpegCodecManager.IsAllowedRuntimeDll("avutil-60.dll"), "avutil-60.dll should be allowed");
+    Assert(FfmpegCodecManager.IsAllowedRuntimeDll("swresample-6.dll"), "swresample-6.dll should be allowed");
+    Assert(FfmpegCodecManager.IsAllowedRuntimeDll("AVCODEC-61.DLL"), "Case-insensitive avcodec DLL should be allowed");
+
+    Assert(!FfmpegCodecManager.IsAllowedRuntimeDll("../avcodec-62.dll"), "Path traversal must be rejected");
+    Assert(!FfmpegCodecManager.IsAllowedRuntimeDll(@"bin\avcodec-62.dll"), "Subdirectory path must be rejected");
+    Assert(!FfmpegCodecManager.IsAllowedRuntimeDll("ffmpeg.exe"), "ffmpeg.exe must be rejected");
+    Assert(!FfmpegCodecManager.IsAllowedRuntimeDll("evil.dll"), "evil.dll must be rejected");
+    Assert(!FfmpegCodecManager.IsAllowedRuntimeDll("avcodec-.dll"), "Missing version digits must be rejected");
+    Assert(!FfmpegCodecManager.IsAllowedRuntimeDll(""), "Empty filename must be rejected");
+    return Task.CompletedTask;
+});
+
+await RunTest("FfmpegCodecManager.GetStatus() and FfmpegNative.Reload()", () =>
+{
+    var status = FfmpegCodecManager.GetStatus();
+    Assert(!string.IsNullOrWhiteSpace(status.ManagedLibsDirectory), "ManagedLibsDirectory should not be empty");
+    Assert(status.ManagedLibsDirectory.EndsWith("libs", StringComparison.OrdinalIgnoreCase),
+        $"Expected ManagedLibsDirectory to end with 'libs', got: {status.ManagedLibsDirectory}");
+
+    bool reloaded = FfmpegNative.Reload();
+    Assert(reloaded == FfmpegNative.IsAvailable, "Reload() return value should match FfmpegNative.IsAvailable");
+    return Task.CompletedTask;
+});
+
 Console.WriteLine($"\n=== AirPro Test Summary: {passed} passed, {failed} failed ===");
 return failed == 0 ? 0 : 1;

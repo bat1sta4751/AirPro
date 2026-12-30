@@ -12,25 +12,26 @@
   - Start with Windows (`HKCU\...\Run`)
   - One-click **Restart AirPlay Server**
   - Quality / Resolution presets (`720p`, `1080p`, `1440p`, `4K Ultra`, `Custom`), FPS (`30 / 60 / 120`), Codec (`HEVC / H.264`), VSync, Low-Latency, Window Scale %, Always on Top, Keep Display Awake
-  - One-click Windows Firewall rule setup (Private & Domain profiles) & live diagnostic telemetry/log viewer
+  - One-click **Audio Codecs & Dependencies** manager (Install / Repair / Uninstall SHA-256-verified FFmpeg audio codecs directly in **Settings → Audio**)
+  - One-click **Windows Firewall** status check, rule setup/repair (Private & Domain profiles), and removal, plus live diagnostic telemetry/log viewer
 
 ## Installation (Recommended)
 
 Download the latest release from [**GitHub Releases**](https://github.com/bat1sta4751/AirPro/releases):
 
-- **Installer (`AirPro-Setup-1.0.1.exe`)**: Standard Windows setup wizard with Start Menu/Desktop shortcuts, optional autostart, Private/Domain Windows Firewall rules, and clean uninstaller.
-- **Portable (`AirPro-1.0.1-win-x64-portable.zip`)**: Extract and run `AirPro.exe` with no installation. Because `portable.txt` is present beside `AirPro.exe`, all settings and logs are stored locally inside `Data\`.
+- **Installer (`AirPro-Setup-1.1.0.exe`)**: Standard Windows setup wizard with Start Menu/Desktop shortcuts, optional autostart, optional SHA-256-verified FFmpeg audio codec download, Private/Domain Windows Firewall rules, and clean uninstaller.
+- **Portable (`AirPro-1.1.0-win-x64-portable.zip`)**: Extract and run `AirPro.exe` with no installation. Because `portable.txt` is present beside `AirPro.exe`, all settings, logs, and downloaded codecs are stored locally inside `Data\`.
 
 Verify your download against `SHA256SUMS.txt`:
 ```powershell
-Get-FileHash .\AirPro-Setup-1.0.1.exe -Algorithm SHA256
-Get-FileHash .\AirPro-1.0.1-win-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\AirPro-Setup-1.1.0.exe -Algorithm SHA256
+Get-FileHash .\AirPro-1.1.0-win-x64-portable.zip -Algorithm SHA256
 ```
 
 ### Prerequisites
 - **Windows 10 (1809+) / Windows 11 (x64)**
 - **.NET 10 Desktop Runtime (x64)** — [Download from Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
-- **Optional (for AAC-ELD / ALAC audio & software HEVC fallback)**: Place FFmpeg `avcodec-62.dll` + `avutil-60.dll` (or 59/60/61) in the app folder or `libs\`.
+- **Optional (for AAC-ELD / ALAC audio & software HEVC fallback)**: Select the FFmpeg option in the installer, click **Install Codecs** in **Settings → Audio**, or place FFmpeg `avcodec-62.dll` + `avutil-60.dll` + `swresample-6.dll` (or 59/60/61) in the app folder, `libs\`, or `%AppData%\AirPro\libs\`.
 
 ## Quick Start
 1. Launch **AirPro**.
@@ -60,8 +61,8 @@ Get-FileHash .\AirPro-1.0.1-win-x64-portable.zip -Algorithm SHA256
 dotnet build AirPro.sln -c Release
 dotnet run --project tests/AirPro.Tests/AirPro.Tests.csproj -c Release
 
-# Publish compressed portable single-file executable
-dotnet publish src\AirPro.App\AirPro.App.csproj -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false -o Release\Portable
+# Publish portable single-file executable
+dotnet publish src\AirPro.App\AirPro.App.csproj -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false -o Release\Portable
 
 # Compile Inno Setup installer (requires Inno Setup 6)
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\AirPro.iss

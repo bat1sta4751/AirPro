@@ -4,6 +4,7 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 1.1.x   | :white_check_mark: |
 | 1.0.x   | :white_check_mark: |
 | < 1.0   | :x:                |
 
@@ -30,8 +31,8 @@ AirPro is designed strictly for **trusted local Wi-Fi / LAN networks** (such as 
 - **Network Exposure**: AirPro binds RTSP (`7000/TCP`), Mirror Video (`7100/TCP`), Audio (`6000-6001/UDP`), Timing (`6002/UDP`), and mDNS (`5353/UDP`) on local interfaces. Windows Firewall rules created by AirPro's installer and Settings UI are restricted to **Private** and **Domain** network profiles — never Public networks.
 - **Stream Binding & Bounds**: Incoming mirror video TCP connections are validated against the active RTSP session's peer IP address, RTSP headers/bodies and Binary Plist (`bplist00`) payloads are strictly size- and depth-bounded, and concurrent RTSP connections are capped.
 - **Encryption**: AirPlay pairing and media streams use per-session X25519 ECDH, Ed25519 identity keys, FairPlay SAP v3, and AES-128-CTR / AES-128-CBC decryption, with session keys zeroed on disconnect.
-- **No Telemetry**: AirPro makes **zero** outbound internet connections, analytics calls, or automatic update checks.
-- **Optional Native DLLs**: If you place FFmpeg (`avcodec-*.dll` / `avutil-*.dll`) or Bonjour (`dnssd.dll`) DLLs on your system, AirPro loads them only from the application directory, `libs\`, `System32`, or `Program Files` — never from arbitrary working directories.
+- **No Background Telemetry**: AirPro makes **zero** background outbound internet connections, analytics calls, or automatic update checks. The **only** outbound HTTPS connection is an optional, strictly user-triggered FFmpeg codec download from [`BtbN/FFmpeg-Builds`](https://github.com/BtbN/FFmpeg-Builds) (during setup or from **Settings → Audio → Codecs**), which is SHA-256 verified against `checksums.sha256` and extracts only `avcodec-*.dll`, `avutil-*.dll`, `swresample-*.dll`, and license text.
+- **Optional Native DLLs**: If you install or place FFmpeg (`avcodec-*.dll` / `avutil-*.dll` / `swresample-*.dll`) or Bonjour (`dnssd.dll`) DLLs on your system, AirPro loads them only from the application directory, `libs\`, `%AppData%\AirPro\libs\` (or `Data\libs\` in portable mode), `System32`, or `Program Files` — never from arbitrary working directories.
 
 ### Protecting Your Local Secrets & Privacy
 
@@ -43,6 +44,6 @@ AirPro is designed strictly for **trusted local Wi-Fi / LAN networks** (such as 
 Always verify downloaded binaries from [GitHub Releases](https://github.com/bat1sta4751/AirPro/releases) against the published `SHA256SUMS.txt` file:
 
 ```powershell
-Get-FileHash .\AirPro-Setup-1.0.1.exe -Algorithm SHA256
-Get-FileHash .\AirPro-1.0.1-win-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\AirPro-Setup-1.1.0.exe -Algorithm SHA256
+Get-FileHash .\AirPro-1.1.0-win-x64-portable.zip -Algorithm SHA256
 ```

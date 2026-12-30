@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -22,6 +23,7 @@ public partial class SettingsWindow : Window
     private readonly AirProSettings _settings;
     private readonly DispatcherTimer _statusTimer;
     private bool _loadingUi;
+    private bool _codecBusy;
     private volatile bool _isVisible;
 
     private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
@@ -35,12 +37,19 @@ public partial class SettingsWindow : Window
     public event Action? RestartServerRequested;
     public event Action? DisconnectRequested;
     public event Action<double, bool>? LiveAudioChanged;
+    public Action? StopServerBeforeCodecChange { get; set; }
 
     public SettingsWindow(AirPlayServer server, AirProSettings settings)
     {
         InitializeComponent();
         _server = server;
         _settings = settings;
+
+        var version = Assembly.GetExecutingAssembly().GetName().Version;
+        string versionText = version != null
+            ? $"{version.Major}.{version.Minor}.{version.Build}"
+            : "1.0.0";
+        SidebarVersionText.Text = $"AirPro {versionText}  ·  D3D11";
 
         SourceInitialized += (_, _) =>
         {
@@ -61,6 +70,8 @@ public partial class SettingsWindow : Window
             if (IsVisible)
             {
                 RefreshLiveStatus();
+                RefreshDependencyStatus();
+                RefreshFirewallStatusAsync();
                 RefreshLogsFull();
                 _statusTimer.Start();
             }
@@ -121,9 +132,8 @@ public partial class SettingsWindow : Window
             AudioBufferSlider.Value = Math.Clamp(_settings.AudioBufferMs, 15, 120);
             AudioBufferLabel.Text = $"{AudioBufferSlider.Value:F0} ms";
 
-            FfmpegStatusText.Text = FfmpegNative.IsAvailable
-                ? $"Active native decoder loaded: {FfmpegNative.LoadedSource} (supports AAC-ELD, AAC-LC, ALAC, and HEVC/H.264 fallback)."
-                : "No native FFmpeg avcodec DLL detected. Video still uses Windows Direct3D 11 Hardware Decoding; place avcodec-62.dll + avutil-60.dll in the app folder for AAC-ELD audio.";
+            RefreshDependencyStatus();
+            RefreshFirewallStatusAsync();
 
             SelectComboByTag(MdnsCombo, _settings.MdnsEngine.ToString());
             RtspPortBox.Text = _settings.RtspPort.ToString();
@@ -133,6 +143,139 @@ public partial class SettingsWindow : Window
         finally
         {
             _loadingUi = false;
+        }
+    }
+
+    private void RefreshDependencyStatus()
+    {
+        var status = FfmpegCodecManager.GetStatus();
+        if (status.FfmpegAvailable)
+        {
+            FfmpegStatusDot.Fill = BrushConnected;
+            FfmpegStatusTitle.Text = "FFmpeg Audio Codecs Installed";
+            string origin = status.IsManagedInstall ? "managed app data" : "external / app folder";
+            FfmpegStatusText.Text = $"Loaded from {status.FfmpegSource} ({origin}). Supports AAC-ELD, AAC-LC, ALAC, and HEVC/H.264 software fallback.";
+        }
+        else
+        {
+            FfmpegStatusDot.Fill = BrushError;
+            FfmpegStatusTitle.Text = "FFmpeg Audio Codecs Missing — iPhone audio disabled";
+            FfmpegStatusText.Text = $"Video mirroring still uses Windows Direct3D 11 hardware decoding. Click Install Codecs to download shared FFmpeg DLLs into {status.ManagedLibsDirectory}.";
+        }
+
+        BonjourStatusText.Text = status.BonjourAvailable
+            ? "Bonjour (dnssd.dll): Installed"
+            : "Bonjour (dnssd.dll): Not installed — built-in mDNS is used automatically";
+
+        UninstallCodecsBtn.IsEnabled = !_codecBusy && status.HasManagedDlls;
+        InstallCodecsBtn.IsEnabled = !_codecBusy;
+        RepairCodecsBtn.IsEnabled = !_codecBusy;
+    }
+
+    private void RefreshFirewallStatusAsync()
+    {
+        _ = Task.Run(() =>
+        {
+            bool configured = FirewallHelper.AreFirewallRulesPresent();
+            Dispatcher.BeginInvoke(() =>
+            {
+                FirewallStatusDot.Fill = configured ? BrushConnected : BrushListening;
+                FirewallStatusText.Text = configured ? "Configured (Private/Domain)" : "Not Configured";
+                FirewallStatusText.Foreground = configured ? BrushConnected : BrushListening;
+            });
+        });
+    }
+
+    private void SetCodecBusy(bool busy, string? progressMessage = null, double progressPercent = 0)
+    {
+        _codecBusy = busy;
+        InstallCodecsBtn.IsEnabled = !busy;
+        RepairCodecsBtn.IsEnabled = !busy;
+        UninstallCodecsBtn.IsEnabled = !busy && FfmpegCodecManager.GetStatus().HasManagedDlls;
+
+        if (busy)
+        {
+            CodecProgressPanel.Visibility = Visibility.Visible;
+            CodecProgressBar.IsIndeterminate = progressPercent <= 0;
+            CodecProgressBar.Value = Math.Clamp(progressPercent, 0, 100);
+            CodecProgressText.Text = progressMessage ?? "Working...";
+        }
+        else
+        {
+            CodecProgressPanel.Visibility = Visibility.Collapsed;
+            CodecProgressBar.IsIndeterminate = false;
+            CodecProgressBar.Value = 0;
+        }
+    }
+
+    private async Task RunCodecInstallOrRepairAsync(string actionLabel)
+    {
+        if (_codecBusy) return;
+        SetCodecBusy(true, $"{actionLabel} FFmpeg audio codecs...", 0);
+
+        var progress = new Progress<(string Message, double Percent)>(p =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                CodecProgressBar.IsIndeterminate = p.Percent <= 0;
+                CodecProgressBar.Value = Math.Clamp(p.Percent, 0, 100);
+                CodecProgressText.Text = p.Message;
+            });
+        });
+
+        try
+        {
+            await Task.Run(async () =>
+                await FfmpegCodecManager.InstallOrRepairAsync(
+                    () => StopServerBeforeCodecChange?.Invoke(),
+                    progress));
+
+            RestartServerRequested?.Invoke();
+            SaveHintText.Text = "FFmpeg audio codecs installed and server restarted.";
+        }
+        catch (Exception ex)
+        {
+            AirProLogger.Warn("Codecs", $"FFmpeg codec {actionLabel.ToLowerInvariant()} failed: {ex.Message}");
+            SaveHintText.Text = $"Codec {actionLabel.ToLowerInvariant()} failed: {ex.Message}";
+            // Ensure server is restarted if it was stopped before the error occurred.
+            RestartServerRequested?.Invoke();
+        }
+        finally
+        {
+            SetCodecBusy(false);
+            RefreshDependencyStatus();
+        }
+    }
+
+    private async void InstallCodecsBtn_Click(object sender, RoutedEventArgs e) =>
+        await RunCodecInstallOrRepairAsync("Installing");
+
+    private async void RepairCodecsBtn_Click(object sender, RoutedEventArgs e) =>
+        await RunCodecInstallOrRepairAsync("Repairing");
+
+    private async void UninstallCodecsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_codecBusy) return;
+        SetCodecBusy(true, "Removing managed FFmpeg audio codecs...", 0);
+
+        try
+        {
+            await Task.Run(() =>
+                FfmpegCodecManager.UninstallManagedCodecs(() => StopServerBeforeCodecChange?.Invoke()));
+
+            RestartServerRequested?.Invoke();
+            SaveHintText.Text = "Managed FFmpeg audio codecs removed and server restarted.";
+        }
+        catch (Exception ex)
+        {
+            AirProLogger.Warn("Codecs", $"FFmpeg codec uninstall failed: {ex.Message}");
+            SaveHintText.Text = $"Codec uninstall failed: {ex.Message}";
+            RestartServerRequested?.Invoke();
+        }
+        finally
+        {
+            SetCodecBusy(false);
+            RefreshDependencyStatus();
         }
     }
 
@@ -332,8 +475,18 @@ public partial class SettingsWindow : Window
     {
         bool ok = FirewallHelper.AddFirewallRulesElevated();
         SaveHintText.Text = ok
-            ? "Windows Firewall allow rules added for AirPro."
+            ? "Windows Firewall allow rules added for AirPro (Private/Domain)."
             : "Firewall rule update was cancelled or requires Administrator approval.";
+        RefreshFirewallStatusAsync();
+    }
+
+    private void FirewallRemoveBtn_Click(object sender, RoutedEventArgs e)
+    {
+        bool ok = FirewallHelper.RemoveFirewallRulesElevated();
+        SaveHintText.Text = ok
+            ? "Windows Firewall rules removed for AirPro."
+            : "Firewall rule removal was cancelled or requires Administrator approval.";
+        RefreshFirewallStatusAsync();
     }
 
     private void CopyLogsBtn_Click(object sender, RoutedEventArgs e)

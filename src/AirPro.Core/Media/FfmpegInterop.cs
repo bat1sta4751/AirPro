@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using AirPro.Core.Config;
 using AirPro.Core.Diagnostics;
 
 namespace AirPro.Core.Media;
@@ -89,9 +90,12 @@ public static unsafe class FfmpegNative
     private static readonly object InitLock = new();
     private static bool _initialized;
     private static bool _available;
+    private static nint _hUtil;
+    private static nint _hCodec;
 
     public static bool IsAvailable { get { EnsureLoaded(); return _available; } }
     public static string LoadedSource { get; private set; } = "None";
+    public static string LoadedDirectory { get; private set; } = "";
 
     public static AvCodecFindDecoderDelegate? avcodec_find_decoder;
     public static AvCodecFindDecoderByNameDelegate? avcodec_find_decoder_by_name;
@@ -121,7 +125,7 @@ public static unsafe class FfmpegNative
     {
         lock (InitLock)
         {
-            if (_initialized) return _available;
+            if (_initialized && _available) return true;
             _initialized = true;
 
             string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
@@ -129,6 +133,7 @@ public static unsafe class FfmpegNative
             {
                 AppContext.BaseDirectory,
                 Path.Combine(AppContext.BaseDirectory, "libs"),
+                Path.Combine(AirProSettings.SettingsDirectory, "libs"),
                 Path.Combine(programFiles, "ffmpeg", "bin"),
                 Path.Combine(programFiles, "uxplay-windows"),
                 ""
@@ -154,12 +159,13 @@ public static unsafe class FfmpegNative
                     if (!string.IsNullOrEmpty(dir) && (!File.Exists(codecPath) || !File.Exists(utilPath)))
                         continue;
 
+                    nint hUtil = nint.Zero, hCodec = nint.Zero;
+                    bool keepHandles = false;
                     try
                     {
                         if (!string.IsNullOrEmpty(dir))
                             SetDllDirectory(dir);
 
-                        nint hUtil = nint.Zero, hCodec = nint.Zero;
                         bool loaded = string.IsNullOrEmpty(dir)
                             ? NativeLibrary.TryLoad(utilPath, typeof(FfmpegNative).Assembly, DllImportSearchPath.SafeDirectories, out hUtil) &&
                               NativeLibrary.TryLoad(codecPath, typeof(FfmpegNative).Assembly, DllImportSearchPath.SafeDirectories, out hCodec)
@@ -192,19 +198,29 @@ public static unsafe class FfmpegNative
                                 av_opt_set_int = GetExport<AvOptSetIntDelegate>(hUtil, "av_opt_set_int");
                                 av_opt_get_int = GetExport<AvOptGetIntDelegate>(hUtil, "av_opt_get_int");
 
+                                _hUtil = hUtil;
+                                _hCodec = hCodec;
+                                keepHandles = true;
                                 _available = true;
                                 LoadedSource = codecPath;
+                                LoadedDirectory = dir;
                                 AirProLogger.Info("FFmpeg", $"Loaded native codecs from {codecPath}");
                                 return true;
                             }
                             catch (Exception ex)
                             {
+                                ClearDelegates();
                                 AirProLogger.Warn("FFmpeg", $"Export mismatch in {codecPath}: {ex.Message}");
                             }
                         }
                     }
                     finally
                     {
+                        if (!keepHandles)
+                        {
+                            if (hCodec != nint.Zero) NativeLibrary.Free(hCodec);
+                            if (hUtil != nint.Zero) NativeLibrary.Free(hUtil);
+                        }
                         if (!string.IsNullOrEmpty(dir))
                             SetDllDirectory(null);
                     }
@@ -214,6 +230,64 @@ public static unsafe class FfmpegNative
             AirProLogger.Warn("FFmpeg", "No native avcodec DLL found; audio AAC-ELD and software HEVC fallback unavailable.");
             return false;
         }
+    }
+
+    public static bool Reload()
+    {
+        lock (InitLock)
+        {
+            if (!_available)
+                _initialized = false;
+        }
+        return EnsureLoaded();
+    }
+
+    public static void Unload()
+    {
+        lock (InitLock)
+        {
+            ClearDelegates();
+
+            if (_hCodec != nint.Zero)
+            {
+                NativeLibrary.Free(_hCodec);
+                _hCodec = nint.Zero;
+            }
+            if (_hUtil != nint.Zero)
+            {
+                NativeLibrary.Free(_hUtil);
+                _hUtil = nint.Zero;
+            }
+
+            _available = false;
+            _initialized = false;
+            LoadedSource = "None";
+            LoadedDirectory = "";
+        }
+    }
+
+    private static void ClearDelegates()
+    {
+        avcodec_find_decoder = null;
+        avcodec_find_decoder_by_name = null;
+        avcodec_alloc_context3 = null;
+        avcodec_free_context = null;
+        avcodec_open2 = null;
+        avcodec_send_packet = null;
+        avcodec_receive_frame = null;
+        avcodec_parameters_alloc = null;
+        avcodec_parameters_free = null;
+        avcodec_parameters_to_context = null;
+        av_packet_alloc = null;
+        av_packet_free = null;
+        av_frame_alloc = null;
+        av_frame_free = null;
+        av_frame_unref = null;
+        av_mallocz = null;
+        av_free = null;
+        av_opt_set = null;
+        av_opt_set_int = null;
+        av_opt_get_int = null;
     }
 
     private static T GetExport<T>(nint handle, string name) where T : Delegate

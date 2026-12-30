@@ -196,6 +196,12 @@ public partial class App : Application
                         await RestartServerAsync();
                 };
                 _settingsWindow.RestartServerRequested += () => _ = RestartServerAsync();
+                _settingsWindow.StopServerBeforeCodecChange = () =>
+                {
+                    _audioPlayer.Stop();
+                    _videoPipeline.ResetSession();
+                    _server.StopAsync().GetAwaiter().GetResult();
+                };
                 _settingsWindow.DisconnectRequested += () => _server.DisconnectCurrentClient();
                 _settingsWindow.LiveAudioChanged += (vol, muted) =>
                 {
